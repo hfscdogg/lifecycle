@@ -133,3 +133,22 @@ function lcHtmlToText(html) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+// Queue rows lack CRM IDs. Require a unique, unchanged customer + address
+// before carrying a checkmark forward. Exclusions apply to the entire address.
+function lcCarryDecisions_(previous, current) {
+  const email = r => String(r[1] || '').trim().toLowerCase();
+  const key = r => JSON.stringify([String(r[0] || '').trim(), email(r)]);
+  const old = new Map(), counts = new Map(), blocked = new Map();
+  previous.forEach(r => {
+    old.set(key(r), old.has(key(r)) ? null : r);
+    if (r[5] && !(r[5] instanceof Date)) blocked.set(email(r), r[5]);
+  });
+  current.forEach(r => counts.set(key(r), (counts.get(key(r)) || 0) + 1));
+  current.forEach(r => {
+    const prior = old.get(key(r));
+    if (blocked.has(email(r))) r[5] = blocked.get(email(r));
+    r[4] = !!(prior && prior[4] === true && !prior[5] && !r[5] &&
+      counts.get(key(r)) === 1 && email(r).includes('@') && r[0]);
+  });
+}

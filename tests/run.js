@@ -143,4 +143,15 @@ test('unsubscribe replies', () => {
   assert.deepStrictEqual(plain(call('lcHeaderAddresses(h)')), ['pat.smith@example.com', 'lee@example.org']);
 });
 
+test('queue rebuild retains unique approval, never a sent or excluded row', () => {
+  const result = call(`(() => {
+    const old = ['A','B','C','D','D','E'].map(n => [n,n+'@x',0,'',n !== 'B','']);
+    old[2][5] = 'Excluded';
+    old[5][5] = new Date();
+    const rows = ['E','D','C','B','A','New'].map(n => [n,n.toLowerCase()+'@x']);
+    lcCarryDecisions_(old, rows);
+    return [rows.map(r => r[4]), rows[2][5]];
+  })()`);
+  assert.deepStrictEqual(plain(result), [[false,false,false,false,true,false], 'Excluded']);
+});
 console.log(passed + ' tests passed');
