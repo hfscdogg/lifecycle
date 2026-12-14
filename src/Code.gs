@@ -36,12 +36,12 @@ function monthlyLifecycleRun() {
   // Snapshot any exclusions Henry set via the preview digest opt-out links
   var excluded = getExcludedEmails();
   // Rebuild the queue from current data
-  processLifecycleData();
+  if (!processLifecycleData()) throw new Error("Queue rebuild failed. No messages sent.");
   // Re-apply exclusions (processLifecycleData clears the sheet)
   reapplyExclusions(excluded);
   // Put back the send date for anyone emailed within CONFIG.REPEAT_MONTHS
   lcRestoreRecentSends_();
-  // Auto-send to everyone not excluded
+  // Only send explicitly approved, eligible rows.
   var result = sendLifecycleEmails();
   // Email Henry a confirmation
   sendConfirmationDigest(result.sent, result.excluded, result.total);
@@ -256,6 +256,7 @@ function processLifecycleData() {
   log("INFO", "Aggregation complete. Found " + Object.keys(aggregation).length + " unique customers.");
   writeResults(ss, aggregation);
   log("SUCCESS", "Processing Complete.");
+  return true;
 }
 
 function getDeepCustomerMap(sheet, log) {
@@ -329,10 +330,12 @@ function writeResults(ss, aggregation) {
 
   const qFinal = [["Customer", "Email", "Due Count", "Soonest Review", "Send?", "SentTimestamp", "Premium Items & Dates"]];
   qRows.forEach(r => qFinal.push(r.slice(0, 7)));
+  lcCarryDecisions_(qSheet.getDataRange().getValues().slice(1), qFinal.slice(1));
   qSheet.clear();
   if (qFinal.length > 1) {
-    qSheet.getRange(1, 1, qFinal.length, 7).setValues(qFinal);
+    // insertCheckboxes resets values, so populate approved rows afterwards.
     qSheet.getRange(2, 5, qFinal.length - 1, 1).insertCheckboxes();
+    qSheet.getRange(1, 1, qFinal.length, 7).setValues(qFinal);
   } else {
     qSheet.getRange(1, 1, 1, 7).setValues(qFinal);
   }
@@ -722,7 +725,7 @@ function sendCatchupBatch() {
     var soonestReview = r[3] ? new Date(r[3]) : null;
     var hasEmail = r[1] && typeof r[1] === 'string' && r[1].indexOf('@') > -1;
     var notExcluded = !r[5];
-    if (soonestReview && soonestReview < catchupCutoff && hasEmail && notExcluded) {
+    if (r[4] === true && soonestReview && soonestReview < catchupCutoff && hasEmail && notExcluded) {
       // Emailed within CONFIG.REPEAT_MONTHS: restore the send date and leave it out.
       var recent = lcRecentSendDate_(r[1]);
       if (recent) {
